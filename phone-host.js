@@ -32,6 +32,8 @@ class PhoneHost {
     this.notifier = new Notifier({ push: (m) => this.push(m) });
     this.run = deps.run || null;
     this.index = deps.chatIndex || new ChatIndex();
+    this.channel = deps.channel || null; // the Claude Code plugin's mailbox: a message left here lands in the open session itself
+    this.sent = new Map(); // session id -> { id } of the last message left through the channel
     this.pushSender = deps.pushSender || new PushSender({ dataDir: deps.dataDir });
     this.taskRunner = new TaskRunner({
       mode: () => (this.cfg().tasksFull ? 'full' : 'edits'),
@@ -201,7 +203,15 @@ class PhoneHost {
     if (!e) return { ok: false, error: 'not found' };
     const limit = Math.min(MAX_READ, Math.max(10, Number(q.limit) || 40));
     const { messages, more } = this.readCached(e, limit);
-    return { ok: true, chat: { key: e.key, agent: e.agent, title: e.title, project: e.project, live: this.liveOf(e), canSend: this.canSend(e.agent) }, messages, more, ...this.turnOf(e.id) };
+    const via = this.viaChannel(e);
+    const mail = this.sent.get(e.id);
+    const sent = mail && this.channel ? (this.channel.state(e.id, mail.id) || {}).state || null : null;
+    return { ok: true, chat: { key: e.key, agent: e.agent, title: e.title, project: e.project, live: this.liveOf(e), canSend: this.canSend(e.agent), channel: via }, messages, more, sent, ...this.turnOf(e.id) };
+  }
+
+  /** Is this a Claude session that is open on this computer with the Agent Dock plugin loaded (so a message can go straight into it)? */
+  viaChannel(e) {
+    return !!(this.channel && e && e.agent === 'claude' && this.channel.loaded().has(e.id));
   }
 
   task(b) {
@@ -216,6 +226,16 @@ class PhoneHost {
       const e = this.index.find(b.key);
       if (!e) return { ok: false, error: 'not found' };
       if (!this.canSend(e.agent)) return { ok: false, error: 'agent' };
+      // First choice: leave the message in the open session through the plugin; it submits it as the next message when idle.
+      // Only when the dock has no turn of its own running there, and the text is acceptable to the channel; otherwise the headless path below.
+      if (this.viaChannel(e) && !this.taskRunner.list().some((t) => t.status === 'running' && (t.session === e.id || t.from === e.id))) {
+        const left = this.channel.leave({ sessionId: e.id, askId: '', text: b.prompt });
+        if (left.ok) {
+          this.sent.set(e.id, { id: left.id });
+          if (this.sent.size > 50) this.sent.delete(this.sent.keys().next().value);
+          return { ok: true, id: left.id, session: e.id, key: e.key, channel: true };
+        }
+      }
       // A copy whenever something else may hold the conversation: it is open on this computer, or (Codex, which shows no process) the
       // dock did not start it itself. A conversation the dock started keeps being continued in place.
       const live = this.liveOf(e);

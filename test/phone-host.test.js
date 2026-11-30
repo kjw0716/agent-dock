@@ -160,3 +160,34 @@ test('addDir / removeDir keep a de-duplicated list in the config', () => {
   host.removeDir('C:\\work\\a');
   assert.deepStrictEqual(config.phone.dirs, ['C:\\work\\b']);
 });
+
+test('a phone message goes into the open session through the channel; falls back to the headless run otherwise', () => {
+  const ID = '11111111-2222-3333-4444-555555555555';
+  const { host } = make({ cfg: { tasks: true } });
+  const left = [];
+  const loaded = new Set([ID]);
+  host.channel = { loaded: () => loaded, leave: (a) => (left.push(a), { ok: true, id: 'abcdef0123456789' }), state: () => ({ state: 'waiting' }) };
+  const entry = { key: `claude:${ID}`, agent: 'claude', id: ID, cwd: os.tmpdir(), file: 'x' };
+  host.index = { find: () => entry, list: () => [], live: () => true };
+  host.opts = () => ({ claude: { models: [], efforts: [] } });
+  const resumed = [];
+  host.taskRunner.resume = (a) => (resumed.push(a), { ok: true, id: 't1', session: 'copy' });
+
+  const r = host.task({ op: 'send', key: entry.key, agent: 'claude', prompt: 'hello' });
+  assert.deepStrictEqual([r.ok, r.channel, r.session, r.key], [true, true, ID, entry.key]);
+  assert.strictEqual(left.length, 1);
+  assert.strictEqual(left[0].sessionId, ID);
+  assert.strictEqual(left[0].text, 'hello');
+  assert.strictEqual(resumed.length, 0);
+
+  loaded.clear(); // plugin not loaded in that session: the old headless path
+  const r2 = host.task({ op: 'send', key: entry.key, agent: 'claude', prompt: 'hello' });
+  assert.strictEqual(r2.ok, true);
+  assert.strictEqual(r2.channel, undefined);
+  assert.strictEqual(resumed.length, 1);
+
+  loaded.add(ID); // the channel refuses the text: also falls back
+  host.channel.leave = () => ({ ok: false, error: 'An answer cannot start with / ! or #' });
+  host.task({ op: 'send', key: entry.key, agent: 'claude', prompt: '/x' });
+  assert.strictEqual(resumed.length, 2);
+});

@@ -604,6 +604,7 @@ const PHONE_DEV = process.env.AGENT_DOCK_PHONE_DEV === '1'; // local testing wit
 let visibleRows = []; // what the dock shows, for the phone
 const phoneHost = new PhoneHost({
   dataDir: DATA_DIR,
+  channel,
   readConfig: () => readConfig(),
   patchConfig: (p) => patchConfig(p),
   rows: () => visibleRows,

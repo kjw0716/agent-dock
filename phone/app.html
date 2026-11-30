@@ -92,7 +92,7 @@ const I18N = {
     noChannel: 'This agent can only be answered on the computer.', notInstalled: 'Turn on Answer from the dock in the dock settings.', notLoaded: 'This session started before the plugin was installed.',
     newChat: 'New', newTitle: 'New chat', back: 'Back', start: 'Start', stop: 'Stop', folder: 'Folder', model: 'Model', effort: 'Thinking', modelDefault: 'Default model', effortDefault: 'Default thinking',
     all: 'All', noChats: 'Nothing here yet', noMessages: 'No messages yet', noFolders: 'No folder is allowed yet. Add one in the dock settings on your computer.', typing: 'Working…', live: 'Open on PC',
-    forkNote: 'Open on the computer: your message continues in a copy.', loadMore: 'Load more', older: 'Earlier messages', typeMsg: 'Message…', promptPh: 'What should the agent do?', lastFailed: 'Last turn failed', historyOnly: 'This agent can only be read from the phone, not written to.',
+    forkNote: 'Open on the computer: your message continues in a copy.', sentWait: 'Sent to the open session; it goes in when the session is idle.', sentLost: 'The open session did not take the message (timed out). Send it again.', loadMore: 'Load more', older: 'Earlier messages', typeMsg: 'Message…', promptPh: 'What should the agent do?', lastFailed: 'Last turn failed', historyOnly: 'This agent can only be read from the phone, not written to.',
     insecure2: 'Open this page through your Tailscale address to send messages.', readOnly: 'This agent runs read-only unless Full permissions is on at the computer.', pickAgent: 'Agent', chatsOff: 'Chats are turned off in the dock settings.',
     chatErr: { disabled: 'Chats from the phone are turned off in the dock.', insecure: 'Open this page through your Tailscale address to use chats.', folder: 'That folder is not allowed.', outside: 'Turn on Full permissions at the computer to continue a conversation outside the allowed folders.', busy: 'This conversation or the computer is already busy.', live: 'This conversation is active on the computer. Try again in a few minutes.', model: 'That model or thinking level is not available.', prompt: 'The text is empty or too long.', 'not installed': 'The agent is not installed on the computer.', 'not found': 'That conversation was not found.', offline: 'The computer cannot be reached.', agent: 'That agent cannot start chats from the phone.' },
     unpaired: 'Not paired', unpairedText: 'Open Settings in Agent Dock on your computer, press Pair a phone, and scan the code with the camera.',
@@ -106,7 +106,7 @@ const I18N = {
     noChannel: '这个 Agent 只能在电脑上回答。', notInstalled: '请在 Dock 设置里打开「在窗口里回答」。', notLoaded: '这个会话在安装插件之前就开始了。',
     newChat: '新建', newTitle: '新对话', back: '返回', start: '开始', stop: '停止', folder: '文件夹', model: '模型', effort: '思考', modelDefault: '默认模型', effortDefault: '默认思考',
     all: '全部', noChats: '这里还没有内容', noMessages: '还没有消息', noFolders: '还没有允许的文件夹。请在电脑上的 Dock 设置里添加。', typing: '正在回复…', live: '电脑上打开',
-    forkNote: '这个对话在电脑上打开着：你的消息会在一个副本里继续。', loadMore: '加载更多', older: '更早的消息', typeMsg: '发消息…', promptPh: '让 Agent 做什么？', lastFailed: '上一轮失败', historyOnly: '这个 Agent 在手机上只能查看，不能发消息。',
+    forkNote: '这个对话在电脑上打开着：你的消息会在一个副本里继续。', sentWait: '已发给电脑上打开的会话，它空闲时会提交。', sentLost: '电脑上的会话没有接收这条消息（超时），请重发。', loadMore: '加载更多', older: '更早的消息', typeMsg: '发消息…', promptPh: '让 Agent 做什么？', lastFailed: '上一轮失败', historyOnly: '这个 Agent 在手机上只能查看，不能发消息。',
     insecure2: '请通过 Tailscale 地址打开这个页面才能发消息。', readOnly: '电脑上没开启完全权限时，这个 Agent 是只读的。', pickAgent: 'Agent', chatsOff: 'Dock 设置里关闭了对话功能。',
     chatErr: { disabled: 'Dock 里关闭了手机上的对话。', insecure: '请通过 Tailscale 地址打开这个页面才能使用对话。', folder: '这个文件夹不在允许列表里。', outside: '要在允许文件夹之外继续对话，请在电脑上打开完全权限。', busy: '这个对话或电脑正忙。', live: '这个对话正在电脑上使用，请几分钟后再试。', model: '这个模型或思考档位不可用。', prompt: '内容为空或太长。', 'not installed': '电脑上没有安装这个 Agent。', 'not found': '找不到这个对话。', offline: '连不上电脑。', agent: '这个 Agent 还不能从手机发起对话。' },
     unpaired: '还没有配对', unpairedText: '在电脑上打开 Agent Dock 的设置，点「配对手机」，用相机扫描二维码。',
@@ -475,7 +475,9 @@ function paintChat(forceBottom) {
     let bad = false;
     if (d.running) n = '';
     else if (d.last && d.last.status === 'failed' && d.last.error) { n = t('lastFailed') + ': ' + d.last.error; bad = true; }
-    else if (d.chat.live) n = t('forkNote');
+    else if (d.sent === 'waiting' || d.sent === 'taken') n = t('sentWait');
+    else if (d.sent === 'expired' || d.sent === 'refused' || d.sent === 'cancelled') { n = t('sentLost'); bad = true; }
+    else if (d.chat.live && !d.chat.channel) n = t('forkNote');
     if (!state || !state.secure) { n = t('insecure2'); bad = true; }
     note.textContent = n;
     note.className = 'note' + (bad ? ' bad' : '');
