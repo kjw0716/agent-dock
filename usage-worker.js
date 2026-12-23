@@ -1,4 +1,5 @@
 'use strict';
+require('./fs-leak').install();
 // Runs the transcript indexer off the main thread. Messages in: { id, cmd: 'scan' | 'summary', args };
 // messages out: { id, result } for a request, { event: 'scanned' } when a scan finishes.
 // A scan works in slices of about a second and lets queued requests run in between, so a summary asked for

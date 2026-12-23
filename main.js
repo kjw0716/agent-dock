@@ -1,4 +1,5 @@
 'use strict';
+require('./fs-leak').install(); // first: see the file
 const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, shell, dialog } = require('electron');
 const fs = require('fs');
 const os = require('os');
@@ -215,6 +216,11 @@ function createWindow() {
   if (cfg.onTop !== false) win.setAlwaysOnTop(true, 'screen-saver');
   place();
   win.loadFile('index.html');
+  // A crashed page would leave an empty window while the dock keeps running: load it again.
+  win.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit') return;
+    setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 2000);
+  });
   win.once('ready-to-show', () => win.show());
   let t;
   win.on('move', () => {
