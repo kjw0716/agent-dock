@@ -44,7 +44,7 @@ Nothing to configure first. It only reads files your agents already write. The d
 ## Features
 
 - **One bot per agent.** 27 hand-drawn mascots, each with its own shape and colour.
-- **Resizes with its content.** Drag the left or right edge: the layout changes with the width, from icons only to a full panel with per-state counts. The height always follows the content, so nothing is cut off and there is no empty space.
+- **Resizes with its content.** Drag the left or right edge: the layout changes with the width, from icons only to a full panel with per-state counts. The height follows the content; drag the bottom edge up to cap it (the rest scrolls). An agent's list shows the five latest finished chats and folds the older ones.
 - **Click a row to open it.** The window grows to show that agent's sessions. Close the rows and it returns to exactly the previous size and position. Agent rows and session lines light up under the mouse, so you can see what a click will hit.
 - **A raised hand with a count.** The corner of an agent's mascot shows a hand and how many of its sessions are waiting for you; the tray tooltip shows the total.
 - **Unread.** When a Claude or Codex session finishes a turn while the dock is watching, its green ring and check **blink** until you click its row. For the other agents, which are read from file activity, it blinks only when activity that lasted at least 30 seconds stops; that means "activity stopped", not "finished". A Codex turn that goes quiet for 30 minutes and then finishes is not flagged. If something else of that agent is still working, a small blinking green dot marks the mascot instead. The tray tooltip counts unread sessions.

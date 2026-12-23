@@ -42,6 +42,10 @@
   .h { position: fixed; z-index: 5; -webkit-app-region: no-drag; }
   .h.w { left: 0; top: 0; bottom: 0; width: 12px; cursor: ew-resize; }
   .h.e { right: 0; top: 0; bottom: 0; width: 12px; cursor: ew-resize; }
+  .h.s { left: 12px; right: 12px; bottom: 0; height: 17px; cursor: ns-resize; }
+  .h.s::after { content: ''; position: absolute; left: 50%; bottom: 14px; width: 30px; height: 3px; margin-left: -15px; border-radius: 2px; background: rgba(255, 255, 255, .14); }
+  .h.s:hover::after { background: rgba(255, 255, 255, .4); }
+  body.stats .h.s { display: none; }
   .hint { position: fixed; right: 15px; top: 50%; width: 4px; height: 18px; margin-top: -9px; opacity: .25; pointer-events: none; z-index: 4; }
 
   .row { border-radius: 14px; -webkit-app-region: no-drag; }
@@ -123,6 +127,8 @@
   .s em { font-style: normal; color: var(--muted); }
   .s.working b { background: var(--working); } .s.waiting b { background: var(--waiting); } .s.done b { background: var(--done); opacity: .6; }
   .s.dim { opacity: .5; }
+  .more { padding: 5px 8px 5px 24px; margin: 0 -8px; border-radius: 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .more:hover { background: rgba(255, 255, 255, .1); color: var(--text); }
   /* ---- a question waiting for the user ---- */
   .ask { margin: 0 6px 8px 6px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 176, 32, .09); border: 1px solid rgba(255, 176, 32, .25); -webkit-app-region: no-drag; cursor: default; display: none; }
   .m-cozy .ask, .m-full .ask, .m-wide .ask, .row.open .ask { display: block; }
@@ -290,7 +296,7 @@
   <div id="scroll"><div id="sizer"><div id="app"><div id="rows"></div></div></div></div>
   <div id="stats" hidden></div>
 </div>
-<div class="h w" data-d="w"></div><div class="h e" data-d="e"></div>
+<div class="h w" data-d="w"></div><div class="h e" data-d="e"></div><div class="h s" data-d="s"></div>
 <svg class="hint" viewBox="0 0 4 18"><path d="M1 2v14M3.4 2v14" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/></svg>
 <script src="mascots.js"></script>
 <script src="stats-view.js"></script>
@@ -308,7 +314,7 @@ const I18N = {
     settings: 'Settings', statistics: 'Statistics', back: 'Back', agents: 'Agents shown', general: 'General',
     onTop: 'Always on top', autostart: 'Launch at login', language: 'Language',
     reset: 'Reset position & size', quit: 'Quit', none: 'No sessions', missing: 'Not found',
-    expandAll: 'Expand all', collapseAll: 'Collapse and restore size',
+    expandAll: 'Expand all', collapseAll: 'Collapse and restore size', showOlder: (n) => n + ' older', showLess: 'Show less',
     open: 'Running', recent: 'Recently active', session: 'Session',
     finished: 'finished', openChat: 'Open chat', noReply: 'No reply', dismiss: 'Dismiss', unread: 'Unread', replyPlaceholder: 'Reply to the agent…', moreUnread: (n) => n + ' more unread', dismissAll: 'Dismiss all', jumpOnClick: 'Open the chat when I click it',
     askPlaceholder: 'Type an answer…', send: 'Send', sending: 'Sending…', sentOk: 'Sent', failed: 'Not sent', answerFromDock: 'Answer from the dock', pluginOn: 'Claude plugin', pluginInstalled: (n) => (n ? 'Installed · ' + n + (n === 1 ? ' session' : ' sessions') + ' ready' : 'Installed · start a new session to use it'), pluginOff: 'Not installed', installing: 'Working…',
@@ -329,7 +335,7 @@ const I18N = {
     settings: '设置', statistics: '统计', back: '返回', agents: '显示的 Agent', general: '通用',
     onTop: '置顶显示', autostart: '开机自启', language: '语言',
     reset: '重置位置与大小', quit: '退出', none: '没有会话', missing: '未找到',
-    expandAll: '展开全部', collapseAll: '收起并还原大小',
+    expandAll: '展开全部', collapseAll: '收起并还原大小', showOlder: (n) => '更早的 ' + n + ' 个', showLess: '收起',
     open: '运行中', recent: '最近活动', session: '会话',
     finished: '已完成', openChat: '打开聊天', noReply: '不回复', dismiss: '忽略', unread: '未读', replyPlaceholder: '给 Agent 回复…', moreUnread: (n) => '还有 ' + n + ' 个未读', dismissAll: '全部忽略', jumpOnClick: '点一下就打开对应的聊天',
     askPlaceholder: '输入回答…', send: '发送', sending: '发送中…', sentOk: '已发送', failed: '未发送', answerFromDock: '在窗口里回答', pluginOn: 'Claude 插件', pluginInstalled: (n) => (n ? '已安装 · ' + n + ' 个会话可用' : '已安装 · 新开会话后可用'), pluginOff: '未安装', installing: '处理中…',
@@ -351,6 +357,8 @@ const ICON_FIT = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" str
 const ICON_UNFIT = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v3H3M10 3v3h3M6 13v-3H3M10 13v-3h3"/></svg>';
 let wasExpanded = false; // whether any row is open (the window grows while one is)
 const open = new Set();
+const DONE_SHOWN = 5; // finished chats listed per agent before the older ones fold away
+const older = new Set(); // agents whose older finished chats are unfolded
 let rows = [];
 let view = 'status';
 let settings = null;
@@ -395,8 +403,14 @@ function renderStatus(el) {
   el.querySelectorAll('.ask-recap.full').forEach((n) => { const c = n.closest('.ask'); if (n.scrollTop) scrolled.set(c.dataset.sid + '|' + c.dataset.aid, n.scrollTop); });
   el.innerHTML = rows.map((r) => {
     const multi = r.sessions.length > 1;
-    const list = r.sessions.map((s) =>
-      `<div class="s ${s.state}${s.dim ? ' dim' : ''}${s.unread ? ' unread' : ''}" data-agent="${r.id}" data-sid="${esc(s.id)}"><b></b><span>${esc(lbl(s))}</span><em>${t(s.state)} · ${stamp(s)}</em></div>`).join('');
+    // sessions come newest first within each state; unread ones are never folded away
+    let n = 0;
+    const recent = r.sessions.filter((s) => s.state !== 'done' || s.unread || ++n <= DONE_SHOWN);
+    const hidden = r.sessions.length - recent.length;
+    const all = older.has(r.id);
+    const list = (all ? r.sessions : recent).map((s) =>
+      `<div class="s ${s.state}${s.dim ? ' dim' : ''}${s.unread ? ' unread' : ''}" data-agent="${r.id}" data-sid="${esc(s.id)}"><b></b><span>${esc(lbl(s))}</span><em>${t(s.state)} · ${stamp(s)}</em></div>`).join('')
+      + (hidden ? `<div class="more" data-older="${r.id}">${all ? t('showLess') : t('showOlder', hidden)}</div>` : '');
     const counts = ['working', 'waiting', 'done'].map((st) => {
       const n = countOf(r, st);
       return `<span class="c-${st}${n ? ' on' : ''}">${t(st)} ${n}</span>`;
@@ -662,7 +676,7 @@ function syncExpanded(force) {
   if (force || now !== wasExpanded) { wasExpanded = now; window.hud.expand(now); } // main ignores a repeat
 }
 document.getElementById('fit').addEventListener('click', () => {
-  if (open.size) open.clear(); else rows.forEach((r) => open.add(r.id));
+  if (open.size) { open.clear(); older.clear(); } else rows.forEach((r) => open.add(r.id));
   syncExpanded(true);
   render();
 });
@@ -761,6 +775,13 @@ document.getElementById('rows').addEventListener('click', async (e) => {
   }
   const readAll = e.target.closest('[data-readall]');
   if (readAll) { window.hud.markRead(readAll.dataset.readall); return; }
+  const fold = e.target.closest('[data-older]');
+  if (fold) {
+    const key = fold.dataset.older;
+    older.has(key) ? older.delete(key) : older.add(key);
+    render();
+    return;
+  }
   const line = e.target.closest('.s[data-sid]');
   if (line && jumpOn && canJump(line.dataset.agent) && (await window.hud.openChat(line.dataset.agent, line.dataset.sid))) return;
   const row = e.target.closest('.row');
@@ -768,12 +789,12 @@ document.getElementById('rows').addEventListener('click', async (e) => {
   const id = row.dataset.id;
   // the big part of a row only opens and closes it; the chat opens from the small session line inside
   if (row.classList.contains('unread')) window.hud.markRead(id); // looking at it counts as reading it
-  open.has(id) ? open.delete(id) : open.add(id);
+  if (open.delete(id)) older.delete(id); else open.add(id);
   syncExpanded(true); // a click always re-asserts it, even after a manual width drag
   render();
 });
 
-// Resize the width from the left or right edge: the main process follows the cursor.
+// Resize from the left, right or bottom edge: the main process follows the cursor.
 const stop = () => window.hud.resize('', false);
 document.querySelectorAll('.h').forEach((h) => {
   h.addEventListener('pointerdown', (e) => { h.setPointerCapture(e.pointerId); window.hud.resize(h.dataset.d, true); });

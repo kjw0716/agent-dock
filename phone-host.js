@@ -146,7 +146,8 @@ class PhoneHost {
     const exe = this.taskRunner.opencode();
     if (!exe || this.ocAsked) return;
     this.ocAsked = true;
-    execFile(exe, ['models'], { timeout: 20000, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, out) => {
+    // `--standalone`: a plain `models` starts OpenCode's background service, which then stays running.
+    execFile(exe, ['models', '--standalone'], { timeout: 20000, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, out) => {
       if (!err) this.ocModels = String(out).split(/\r?\n/).map((l) => l.trim()).filter((l) => /^[A-Za-z0-9._-]+\/[A-Za-z0-9._:-]+$/.test(l));
     });
   }

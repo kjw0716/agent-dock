@@ -93,6 +93,7 @@ let lastTip = '';
 let allRows = []; // before the agent filter
 let contentH = 100; // natural content height, css px
 let resizeTimer = null;
+let resizeDir = ''; // the edge being dragged
 let dragStart = null;
 let fitted = false; // auto-sized to show everything; `restore` holds the size to go back to
 let restore = null;
@@ -176,17 +177,19 @@ const trayIcon = () => nativeImage.createFromPath(path.join(ASSETS, 'icon-64.png
 // ----------------------------------------------------------------- window
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-// The user controls the width; the height always follows the content (never cut off,
-// never a blank area), limited to the screen's work area.
+// The user controls the width. The height follows the content (never a blank area), limited
+// to the screen's work area and to the height the user dragged the bottom edge to; the rest scrolls.
+const fullHeight = (wa) => clamp(contentH + MARGIN * 2, MIN_H, wa.height - 16);
+
 function applySize() {
-  if (!win || win.isDestroyed() || statsMode) return;
+  if (!win || win.isDestroyed() || statsMode || resizeDir === 's') return;
   const cur = win.getBounds();
   const wa = screen.getDisplayMatching(cur).workArea;
   let w;
   if (resizeTimer) w = cur.width; // being dragged
   else if (fitted) w = clamp(Math.max(restore.width, EXPAND_W), MIN_W, Math.min(MAX_W, wa.width - 16));
   else w = clamp(Number(readConfig().w) || DEFAULT_W, MIN_W, MAX_W);
-  const h = clamp(contentH + MARGIN * 2, MIN_H, wa.height - 16);
+  const h = Math.min(fullHeight(wa), Math.max(MIN_H, Number(readConfig().maxH) || Infinity));
   const x = fitted ? clamp(cur.x, wa.x, Math.max(wa.x, wa.x + wa.width - w)) : cur.x;
   const y = clamp(cur.y, wa.y, Math.max(wa.y, wa.y + wa.height - h));
   if (cur.x !== x || cur.y !== y || cur.width !== w || cur.height !== h) win.setBounds({ x, y, width: w, height: h });
@@ -248,7 +251,7 @@ const resetLayout = () => {
     if (win && !win.isDestroyed()) win.webContents.send('close-stats');
   }
   setFitted(false, false);
-  patchConfig({ x: undefined, y: undefined, w: undefined, h: undefined, custom: undefined });
+  patchConfig({ x: undefined, y: undefined, w: undefined, h: undefined, maxH: undefined, custom: undefined });
   place();
   applySize();
 };
@@ -711,14 +714,23 @@ app.whenReady().then(() => {
     }
   });
 
-  // Width resize from the left or right edge: follow the cursor in the main process (a
-  // transparent window has no native resize border on Windows). The height is not the
-  // user's to set: it follows the content (see applySize).
+  // Resize from the left, right or bottom edge: follow the cursor in the main process (a
+  // transparent window has no native resize border on Windows). The bottom edge sets a
+  // maximum height; dragging it back down until everything shows makes the height automatic again.
   const finishDrag = () => {
     if (!resizeTimer) return;
     clearInterval(resizeTimer);
     resizeTimer = null;
+    const dir = resizeDir;
+    resizeDir = '';
     const b = win.getBounds();
+    if (dir === 's') {
+      if (dragStart && b.height === dragStart.height) return;
+      const all = b.height >= fullHeight(screen.getDisplayMatching(b).workArea);
+      patchConfig({ maxH: all ? undefined : b.height });
+      applySize();
+      return;
+    }
     const moved = !dragStart || b.x !== dragStart.x || b.width !== dragStart.width;
     if (!moved) return; // a plain click on an edge changes nothing
     if (fitted) setFitted(false, false); // the user sized it by hand
@@ -727,14 +739,22 @@ app.whenReady().then(() => {
   ipcMain.on('resize', (_e, dir, on) => {
     if (!on) return finishDrag();
     if (statsMode) return;
-    if (dir !== 'e' && dir !== 'w') return;
+    if (dir !== 'e' && dir !== 'w' && dir !== 's') return;
     finishDrag();
     const start = screen.getCursorScreenPoint();
     const b0 = win.getBounds();
     dragStart = b0;
+    resizeDir = dir;
     const began = Date.now();
     resizeTimer = setInterval(() => {
       if (Date.now() - began > 60000 || !win || win.isDestroyed()) return finishDrag(); // safety: a lost mouse-up must not leave it following the cursor
+      if (dir === 's') {
+        const cur = win.getBounds();
+        const max = fullHeight(screen.getDisplayMatching(cur).workArea);
+        const height = clamp(b0.height + screen.getCursorScreenPoint().y - start.y, MIN_H, max);
+        if (cur.height !== height) win.setBounds({ x: cur.x, y: cur.y, width: b0.width, height });
+        return;
+      }
       const dx = screen.getCursorScreenPoint().x - start.x;
       let width;
       let x = b0.x;
